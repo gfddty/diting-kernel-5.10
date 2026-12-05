@@ -1,3 +1,6 @@
+<!-- nav-links -->
+> 📦 相关项目：**本仓库 = 红米 K50 Ultra（diting）· GKI 5.10 内核** ｜ 另一个：[OPPO K9 Pro 5G（mt6893）· 4.19 内核 →](https://github.com/gfddty/k9pro-419-kernel)
+
 # 红米 K50 Ultra（diting）GKI 5.10 内核构建项目
 
 为 **红米 K50 Ultra / 小米 12T Pro（codename `diting`，SM8475，Android 12 / 内核 5.10 GKI）** 制作的自定义内核：**BakaSU + SUSFS + 全套性能优化**，用 GitHub Actions 云端编译，产物为 AnyKernel3 刷机包。
