@@ -40,6 +40,15 @@
 - `config/optimize-gki.fragment`：可直接 merge 的优化配置片段
 - `workflow-reference/`：可复现的 CI 工作流与修复脚本
 
+## 版本与 Releases
+
+| 版本 | 刷机包(Release 附件) | 内容 |
+|---|---|---|
+| **v1.1** | `BakaSU-latest-GKI-5.10.276-KSM-extra-AnyKernel3.zip` | v1.0 + 11 个 WildKernels 通用补丁（tcp_nodelay / clear_page 对齐 / file 结构对齐 / CPU 扫描顺序 / s2idle / PCI PME / IRQ 降噪 / freeze 超时 / f2fs 等） |
+| v1.0 | `BakaSU-latest-GKI-5.10.276-KSM-clean-AnyKernel3.zip` | 5.10.276 + BakaSU + SUSFS + BBRv3 + HZ300 + ZRAM(lz4kd) + KSM + THP + BBG + GKID 补丁，0 error/0 warning |
+
+下载：<https://github.com/gfddty/diting-kernel-5.10/releases>
+
 ## 说明与免责
 - 自定义内核有刷机风险，务必先备份 boot、确认能进 fastboot/有救砖包。
 - 5.10 已 EOL；本内核 5.10.276 为最终版，之后无上游安全更新（详见 `docs/5.10坑点与base降级分析.md`）。
