@@ -1,0 +1,38 @@
+# ============================================================
+# optimize-gki.fragment
+# 用途：给当前 5.10.269-android12-phantom-gki（GKI / BakaSU / SUSFS）做性能优化
+# 用法：scripts/kconfig/merge_config.sh out/.config optimize-gki.fragment && make olddefconfig
+#      或加进 build.config 的 FRAGMENT 列表
+# 注意：保持同一套 clang r416183b + CONFIG_CFI_CLANG=y，别动编译器（否则 vendor 模块 CFI 不匹配）
+# ============================================================
+
+# ---- P0：关插桩/调试（最大收益）----
+# CONFIG_UBSAN is not set
+# CONFIG_UBSAN_TRAP is not set
+# CONFIG_UBSAN_SANITIZE_ALL is not set
+# CONFIG_UBSAN_BOUNDS is not set
+# CONFIG_UBSAN_ARRAY_BOUNDS is not set
+# CONFIG_UBSAN_LOCAL_BOUNDS is not set
+# CONFIG_DEBUG_LIST is not set
+# CONFIG_SCHED_DEBUG is not set
+# CONFIG_SCHEDSTATS is not set
+# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+
+# ---- P1：关 sanitizer（不做内存安全测试时）----
+# CONFIG_KASAN is not set
+# CONFIG_KASAN_HW_TAGS is not set
+# CONFIG_KFENCE is not set
+
+# ---- P2：可选（安全特性，按需取舍）----
+# CONFIG_SHADOW_CALL_STACK is not set
+# CONFIG_BUG_ON_DATA_CORRUPTION is not set
+
+# ---- 保留（说明）----
+# CONFIG_LTO_CLANG_THIN=y        # 保持
+# CONFIG_CFI_CLANG=y             # 必须保持（vendor 模块兼容）
+# CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
+# CONFIG_HZ=250
+# CONFIG_PREEMPT=y
+# CONFIG_TCP_CONG_BBR=y
+# CONFIG_DEFAULT_TCP_CONG="bbr"
+# CONFIG_DETECT_HUNG_TASK=y      # 开销小，可留
