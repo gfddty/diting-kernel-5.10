@@ -1,0 +1,78 @@
+name: Analyze diting OS3 vendor_dlkm
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download vendor_dlkm
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download v-sukisu-nova-35000 \
+            --repo gfddty/diting-kernel-5.10 \
+            --pattern 'vendor_dlkm-OS3.0.3.0.VLFCNXM.img' \
+            --dir work
+          ls -lh work
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y erofs-utils squashfs-tools file binutils cpio
+
+      - name: Identify filesystem
+        run: |
+          file work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img || true
+          fsck.erofs -V || true
+
+      - name: Extract erofs
+        run: |
+          set -euo pipefail
+          mkdir -p out/vendor_dlkm
+          if dump.erofs --help >/dev/null 2>&1; then
+            dump.erofs -i work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img -T -x out/vendor_dlkm || \
+            fsck.erofs --extract=/out/vendor_dlkm work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
+          else
+            fsck.erofs --extract=out/vendor_dlkm work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
+          fi
+          find out/vendor_dlkm -type f | wc -l
+
+      - name: Analyze kernel modules
+        run: |
+          set -euo pipefail
+          out=out/analysis
+          mkdir -p "$out"
+          find out/vendor_dlkm -type f -name '*.ko' > "$out/modules.txt"
+          echo "MODULE_COUNT=$(wc -l < "$out/modules.txt")" | tee "$out/summary.txt"
+          : > "$out/modinfo.txt"
+          while IFS= read -r f; do
+            echo "===== $f =====" >> "$out/modinfo.txt"
+            modinfo "$f" 2>&1 | grep -E '^(filename|version|license|vermagic|depends|parm|alias|description|author):' >> "$out/modinfo.txt" || true
+          done < "$out/modules.txt"
+          grep '^vermagic:' "$out/modinfo.txt" | sort | uniq -c | sort -nr > "$out/vermagic.txt" || true
+          grep '^depends:' "$out/modinfo.txt" | sort -u > "$out/depends.txt" || true
+          # Collect undefined symbols from each module
+          : > "$out/undefined_symbols.txt"
+          while IFS= read -r f; do
+            echo "===== $f =====" >> "$out/undefined_symbols.txt"
+            nm -u "$f" 2>/dev/null || true
+          done < "$out/modules.txt"
+          sort -u "$out/undefined_symbols.txt" > "$out/undefined_symbols_uniq.txt" || true
+          cat "$out/summary.txt"
+          echo "=== vermagic ==="
+          cat "$out/vermagic.txt"
+          echo "=== sample modules ==="
+          head -50 "$out/modules.txt"
+
+      - name: Upload analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-dlkm-analysis
+          path: out/analysis
+          if-no-files-found: error
