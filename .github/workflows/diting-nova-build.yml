@@ -72,10 +72,9 @@ jobs:
           sed -i '/^CONFIG_KSU_SUSFS=/d; /^# CONFIG_KSU_SUSFS is not set$/d' "$DEFCONFIG"
           sed -i '/^CONFIG_INTERCONNECT=y$/a # CONFIG_KSU_SUSFS is not set' "$DEFCONFIG"
           # Reduce linker pressure on public GitHub runner: Full LTO -> ThinLTO.
-          # Both target and baseline builds use the same setting, so the KMI comparison remains paired.
-          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/# CONFIG_LTO_CLANG_FULL is not set/' "$DEFCONFIG"
-          grep -q '^CONFIG_LTO_CLANG_THIN=y$' "$DEFCONFIG" || sed -i '/^# CONFIG_LTO_CLANG_FULL is not set$/a CONFIG_LTO_CLANG_THIN=y' "$DEFCONFIG"
-          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=|^# CONFIG_LTO_CLANG_FULL is not set$' "$DEFCONFIG"
+          # Replace in place so savedefconfig ordering stays valid.
+          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
+          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=' "$DEFCONFIG"
           grep -n -E '^# CONFIG_KSU_SUSFS is not set$' "$DEFCONFIG"
           grep -n -E '^KSU_VERSION|^KSU_PACKAGE_NAME' "$KFILE"
           ls -l drivers/kernelsu
@@ -111,6 +110,9 @@ jobs:
           cd "$RUNNER_TEMP/ack"
           rm common
           ln -s "$GITHUB_WORKSPACE/baseline" common
+          BASELINE_DEFCONFIG="$GITHUB_WORKSPACE/baseline/arch/arm64/configs/gki_defconfig"
+          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' "$BASELINE_DEFCONFIG"
+          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=' "$BASELINE_DEFCONFIG"
           HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
           BUILD_CONFIG=common/build.config.gki.aarch64 \
           LTO=thin \
