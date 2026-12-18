@@ -37,9 +37,9 @@ jobs:
           mkdir -p out/vendor_dlkm
           if dump.erofs --help >/dev/null 2>&1; then
             dump.erofs -i work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img -T -x out/vendor_dlkm || \
-            fsck.erofs --extract=/out/vendor_dlkm work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
+            fsck.erofs --extract="$PWD/out/vendor_dlkm" work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
           else
-            fsck.erofs --extract=out/vendor_dlkm work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
+            fsck.erofs --extract="$PWD/out/vendor_dlkm" work/vendor_dlkm-OS3.0.3.0.VLFCNXM.img
           fi
           find out/vendor_dlkm -type f | wc -l
 
