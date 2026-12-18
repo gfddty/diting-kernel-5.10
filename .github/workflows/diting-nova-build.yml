@@ -1,0 +1,137 @@
+name: Build diting SukiSU Nova builtin (KMI-locked)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: diting-nova-builtin
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout orchestration
+        uses: actions/checkout@v4
+        with:
+          ref: diting-nova-builtin
+          path: orchestration
+          fetch-depth: 1
+
+      - name: Checkout Dugtx ksun-only source
+        uses: actions/checkout@v4
+        with:
+          repository: Dugtx/android_kernel_xiaomi_diting_dev
+          ref: ksun-only
+          path: source
+          fetch-depth: 1
+          submodules: false
+
+      - name: Checkout Dugtx baseline for KMI comparison
+        uses: actions/checkout@v4
+        with:
+          repository: Dugtx/android_kernel_xiaomi_diting_dev
+          ref: baseline
+          path: baseline
+          fetch-depth: 1
+          submodules: false
+
+      - name: Checkout Dugtx main for manifest
+        uses: actions/checkout@v4
+        with:
+          repository: Dugtx/android_kernel_xiaomi_diting_dev
+          ref: main
+          path: meta
+          fetch-depth: 1
+          submodules: false
+
+      - name: Replace KernelSU-Next with SukiSU Nova builtin
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/source"
+          rm -rf KernelSU-Next
+          # Nova builtin source; setup.sh expects a KernelSU directory at workspace root.
+          git clone --depth=1 -b builtin https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU
+          # ksun-only already has drivers/kernelsu symlink logic from KernelSU-Next setup; repoint symlink to Nova kernel dir.
+          rm -rf drivers/kernelsu
+          ln -s ../KernelSU/kernel drivers/kernelsu
+          grep -q 'obj-$(CONFIG_KSU)' drivers/Makefile || printf '\nobj-$(CONFIG_KSU)\t\t+= kernelsu/\n' >> drivers/Makefile
+          grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig || sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          # Align KSU version string/version code to supplied manager 35058.
+          KFILE=KernelSU/kernel/Makefile
+          sed -i -E 's/^KSU_VERSION[[:space:]]*:=.*/KSU_VERSION     := 35058/' "$KFILE"
+          sed -i -E 's/^KSU_PACKAGE_NAME[[:space:]]*\?=.*/KSU_PACKAGE_NAME ?= com.sukisu.nova/' "$KFILE"
+          # No SUSFS in this validation build.
+          sed -i '/^CONFIG_KSU_SUSFS/d' arch/arm64/gki_defconfig || true
+          grep -n -E '^KSU_VERSION|^KSU_PACKAGE_NAME' "$KFILE"
+          ls -l drivers/kernelsu
+
+      - name: Create exact ACK Build 14313284 workspace
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ack"
+          curl --fail --location --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$RUNNER_TEMP/ack/repo"
+          chmod 0755 "$RUNNER_TEMP/ack/repo"
+          cd "$RUNNER_TEMP/ack"
+          ./repo init -u https://android.googlesource.com/kernel/manifest -b common-android12-5.10-2025-05 --depth=1
+          cp "$GITHUB_WORKSPACE/meta/ci/manifest-14313284.xml" .repo/manifests/default.xml
+          ./repo sync -c --no-tags --prune --optimized-fetch -j4 build prebuilts-master/clang/host/linux-x86 prebuilts/build-tools prebuilts/kernel-build-tools
+
+      - name: Verify toolchain
+        run: |
+          "$RUNNER_TEMP/ack/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin/clang" --version | tee "$RUNNER_TEMP/clang-version.txt"
+          grep -q '12.0.5' "$RUNNER_TEMP/clang-version.txt"
+
+      - name: Build Nova kernel
+        run: |
+          cd "$RUNNER_TEMP/ack"
+          ln -s "$GITHUB_WORKSPACE/source" common
+          HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
+          BUILD_CONFIG=common/build.config.gki.aarch64 \
+          OUT_DIR="$RUNNER_TEMP/target-out" DIST_DIR="$RUNNER_TEMP/target-dist" \
+          build/build.sh -j"$(nproc)"
+
+      - name: Build clean baseline for KMI comparison
+        run: |
+          cd "$RUNNER_TEMP/ack"
+          rm common
+          ln -s "$GITHUB_WORKSPACE/baseline" common
+          HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
+          BUILD_CONFIG=common/build.config.gki.aarch64 \
+          OUT_DIR="$RUNNER_TEMP/baseline-out" DIST_DIR="$RUNNER_TEMP/baseline-dist" \
+          build/build.sh -j"$(nproc)"
+
+      - name: Enforce release identity and KMI contract
+        run: |
+          set -euo pipefail
+          strings "$RUNNER_TEMP/target-dist/Image" | grep -m1 '^Linux version 5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284'
+          cmp "$RUNNER_TEMP/baseline-dist/vmlinux.symvers" "$RUNNER_TEMP/target-dist/vmlinux.symvers"
+          cmp "$RUNNER_TEMP/baseline-dist/abi.xml" "$RUNNER_TEMP/target-dist/abi.xml"
+          cmp "$RUNNER_TEMP/baseline-dist/abi_symbollist" "$RUNNER_TEMP/target-dist/abi_symbollist"
+
+      - name: Verify Nova builtin version
+        run: |
+          strings "$RUNNER_TEMP/target-dist/Image" | grep -m1 'SukiSU-Nova version' || true
+          strings "$RUNNER_TEMP/target-dist/Image" | grep -m1 'KSU_VERSION' || true
+
+      - name: Package artifact
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/artifact"
+          cp "$RUNNER_TEMP/target-dist/Image" "$RUNNER_TEMP/target-dist/Image.lz4" \
+             "$RUNNER_TEMP/target-dist/vmlinux.symvers" "$RUNNER_TEMP/target-dist/abi.xml" \
+             "$RUNNER_TEMP/target-dist/abi_symbollist" "$GITHUB_WORKSPACE/artifact/"
+          cp "$RUNNER_TEMP/target-out/common/.config" "$GITHUB_WORKSPACE/artifact/kernel.config"
+          (cd "$GITHUB_WORKSPACE/artifact" && sha256sum * > SHA256SUMS)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diting-nova-builtin
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 30
