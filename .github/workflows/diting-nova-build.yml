@@ -65,8 +65,11 @@ jobs:
           KFILE=KernelSU/kernel/Makefile
           sed -i -E 's/^KSU_VERSION[[:space:]]*:=.*/KSU_VERSION     := 35058/' "$KFILE"
           sed -i -E 's/^KSU_PACKAGE_NAME[[:space:]]*\?=.*/KSU_PACKAGE_NAME ?= com.sukisu.nova/' "$KFILE"
-          # No SUSFS in this validation build.
-          sed -i '/^CONFIG_KSU_SUSFS/d' arch/arm64/gki_defconfig || true
+          # Enable KSU and explicitly disable SUSFS in the actual GKI defconfig.
+          DEFCONFIG=arch/arm64/configs/gki_defconfig
+          sed -i '/^CONFIG_KSU=/d; /^# CONFIG_KSU is not set$/d; /^CONFIG_KSU_SUSFS=/d; /^# CONFIG_KSU_SUSFS is not set$/d' "$DEFCONFIG"
+          printf '\nCONFIG_KSU=y\n# CONFIG_KSU_SUSFS is not set\n' >> "$DEFCONFIG"
+          grep -n -E '^CONFIG_KSU=|^# CONFIG_KSU_SUSFS is not set$' "$DEFCONFIG"
           grep -n -E '^KSU_VERSION|^KSU_PACKAGE_NAME' "$KFILE"
           ls -l drivers/kernelsu
 
