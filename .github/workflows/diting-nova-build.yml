@@ -71,6 +71,11 @@ jobs:
           DEFCONFIG=arch/arm64/configs/gki_defconfig
           sed -i '/^CONFIG_KSU_SUSFS=/d; /^# CONFIG_KSU_SUSFS is not set$/d' "$DEFCONFIG"
           sed -i '/^CONFIG_INTERCONNECT=y$/a # CONFIG_KSU_SUSFS is not set' "$DEFCONFIG"
+          # Reduce linker pressure on public GitHub runner: Full LTO -> ThinLTO.
+          # Both target and baseline builds use the same setting, so the KMI comparison remains paired.
+          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/# CONFIG_LTO_CLANG_FULL is not set/' "$DEFCONFIG"
+          grep -q '^CONFIG_LTO_CLANG_THIN=y$' "$DEFCONFIG" || sed -i '/^# CONFIG_LTO_CLANG_FULL is not set$/a CONFIG_LTO_CLANG_THIN=y' "$DEFCONFIG"
+          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=|^# CONFIG_LTO_CLANG_FULL is not set$' "$DEFCONFIG"
           grep -n -E '^# CONFIG_KSU_SUSFS is not set$' "$DEFCONFIG"
           grep -n -E '^KSU_VERSION|^KSU_PACKAGE_NAME' "$KFILE"
           ls -l drivers/kernelsu
@@ -97,6 +102,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/source" common
           HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
           BUILD_CONFIG=common/build.config.gki.aarch64 \
+          LTO=thin \
           OUT_DIR="$RUNNER_TEMP/target-out" DIST_DIR="$RUNNER_TEMP/target-dist" \
           build/build.sh -j"$(nproc)"
 
@@ -107,6 +113,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/baseline" common
           HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
           BUILD_CONFIG=common/build.config.gki.aarch64 \
+          LTO=thin \
           OUT_DIR="$RUNNER_TEMP/baseline-out" DIST_DIR="$RUNNER_TEMP/baseline-dist" \
           build/build.sh -j"$(nproc)"
 
