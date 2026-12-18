@@ -64,6 +64,11 @@ jobs:
             nm -u "$f" 2>/dev/null || true
           done < "$out/modules.txt"
           sort -u "$out/undefined_symbols.txt" > "$out/undefined_symbols_uniq.txt" || true
+          : > "$out/modversions.txt"
+          while IFS= read -r f; do
+            echo "===== $f =====" >> "$out/modversions.txt"
+            modprobe --dump-modversions "$f" 2>/dev/null || true
+          done < "$out/modules.txt"
           cat "$out/summary.txt"
           echo "=== vermagic ==="
           cat "$out/vermagic.txt"
