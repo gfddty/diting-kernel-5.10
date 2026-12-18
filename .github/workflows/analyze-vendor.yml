@@ -1,0 +1,64 @@
+name: Analyze diting OS3 vendor modules
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Download vendor image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download v-sukisu-nova-35000 \
+            --repo gfddty/diting-kernel-5.10 \
+            --pattern 'vendor-OS3.0.3.0.VLFCNXM.img' \
+            --dir work
+          ls -lh work
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y erofs-utils squashfs-tools file binutils cpio
+
+      - name: Extract vendor
+        run: |
+          set -euo pipefail
+          file work/vendor-OS3.0.3.0.VLFCNXM.img || true
+          mkdir -p out/vendor
+          if dump.erofs --help >/dev/null 2>&1; then
+            dump.erofs -i work/vendor-OS3.0.3.0.VLFCNXM.img -T -x out/vendor || \
+            fsck.erofs --extract="$PWD/out/vendor" work/vendor-OS3.0.3.0.VLFCNXM.img
+          else
+            fsck.erofs --extract="$PWD/out/vendor" work/vendor-OS3.0.3.0.VLFCNXM.img
+          fi
+          find out/vendor -type f | wc -l
+
+      - name: Analyze modules
+        run: |
+          set -euo pipefail
+          mkdir -p out/analysis
+          find out/vendor -type f -name '*.ko' > out/analysis/modules.txt
+          echo "MODULE_COUNT=$(wc -l < out/analysis/modules.txt)" > out/analysis/summary.txt
+          : > out/analysis/modinfo.txt
+          while IFS= read -r f; do
+            echo "===== $f =====" >> out/analysis/modinfo.txt
+            modinfo "$f" 2>&1 | grep -E '^(filename|version|license|vermagic|depends|alias|description|author):' >> out/analysis/modinfo.txt || true
+          done < out/analysis/modules.txt
+          grep '^vermagic:' out/analysis/modinfo.txt | sort | uniq -c | sort -nr > out/analysis/vermagic.txt || true
+          grep '^depends:' out/analysis/modinfo.txt | sort -u > out/analysis/depends.txt || true
+          cat out/analysis/summary.txt out/analysis/vermagic.txt || true
+
+      - name: Upload analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-analysis
+          path: out/analysis
+          if-no-files-found: error
+          retention-days: 14
