@@ -71,10 +71,6 @@ jobs:
           DEFCONFIG=arch/arm64/configs/gki_defconfig
           sed -i '/^CONFIG_KSU_SUSFS=/d; /^# CONFIG_KSU_SUSFS is not set$/d' "$DEFCONFIG"
           sed -i '/^CONFIG_INTERCONNECT=y$/a # CONFIG_KSU_SUSFS is not set' "$DEFCONFIG"
-          # Reduce linker pressure on public GitHub runner: Full LTO -> ThinLTO.
-          # Replace in place so savedefconfig ordering stays valid.
-          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
-          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=' "$DEFCONFIG"
           grep -n -E '^# CONFIG_KSU_SUSFS is not set$' "$DEFCONFIG"
           grep -n -E '^KSU_VERSION|^KSU_PACKAGE_NAME' "$KFILE"
           ls -l drivers/kernelsu
@@ -95,13 +91,20 @@ jobs:
           "$RUNNER_TEMP/ack/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin/clang" --version | tee "$RUNNER_TEMP/clang-version.txt"
           grep -q '12.0.5' "$RUNNER_TEMP/clang-version.txt"
 
+      - name: Create swap for Full LTO
+        run: |
+          sudo fallocate -l 16G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
       - name: Build Nova kernel
         run: |
           cd "$RUNNER_TEMP/ack"
           ln -s "$GITHUB_WORKSPACE/source" common
           HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
           BUILD_CONFIG=common/build.config.gki.aarch64 \
-          LTO=thin \
           OUT_DIR="$RUNNER_TEMP/target-out" DIST_DIR="$RUNNER_TEMP/target-dist" \
           build/build.sh -j"$(nproc)"
 
@@ -110,12 +113,8 @@ jobs:
           cd "$RUNNER_TEMP/ack"
           rm common
           ln -s "$GITHUB_WORKSPACE/baseline" common
-          BASELINE_DEFCONFIG="$GITHUB_WORKSPACE/baseline/arch/arm64/configs/gki_defconfig"
-          sed -i 's/^CONFIG_LTO_CLANG_FULL=y$/CONFIG_LTO_CLANG_THIN=y/' "$BASELINE_DEFCONFIG"
-          grep -n -E '^CONFIG_LTO_CLANG_(FULL|THIN)=' "$BASELINE_DEFCONFIG"
           HERMETIC_TOOLCHAIN=0 BUILD_NUMBER=14313284 KERNEL_DIR=common \
           BUILD_CONFIG=common/build.config.gki.aarch64 \
-          LTO=thin \
           OUT_DIR="$RUNNER_TEMP/baseline-out" DIST_DIR="$RUNNER_TEMP/baseline-dist" \
           build/build.sh -j"$(nproc)"
 
